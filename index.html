@@ -1,0 +1,381 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REST API To-Do Application</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f1f5f9;
+    color: #1e293b;
+}
+
+header {
+    background: linear-gradient(135deg, #172554, #2563eb);
+    color: white;
+    text-align: center;
+    padding: 30px 15px;
+}
+
+.container {
+    max-width: 750px;
+    width: 92%;
+    margin: 30px auto;
+}
+
+.card {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 15px #0001;
+}
+
+input {
+    width: 100%;
+    padding: 13px;
+    margin: 8px 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font-size: 15px;
+}
+
+button {
+    padding: 11px 16px;
+    margin: 5px 3px;
+    border: none;
+    border-radius: 7px;
+    background: #2563eb;
+    color: white;
+    cursor: pointer;
+}
+
+button:hover {
+    opacity: 0.85;
+}
+
+.delete {
+    background: #dc2626;
+}
+
+.edit {
+    background: #0f766e;
+}
+
+.complete {
+    background: #16a34a;
+}
+
+.task {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 13px;
+    border-bottom: 1px solid #e2e8f0;
+    flex-wrap: wrap;
+}
+
+.task.done span {
+    text-decoration: line-through;
+    color: #94a3b8;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+}
+
+#message {
+    color: #2563eb;
+    font-weight: bold;
+}
+
+@media(max-width: 500px) {
+    .card {
+        padding: 15px;
+    }
+    header h1 {
+        font-size: 23px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>📝 To-Do Application</h1>
+    <p>Manage Your Daily Tasks Easily</p>
+</header>
+
+<div class="container">
+
+<section class="card">
+    <h2 id="formTitle">Add New Task</h2>
+
+    <form id="taskForm">
+        <input type="text" id="taskInput"
+        placeholder="Enter your task..." required>
+
+        <button type="submit" id="submitBtn">
+            Add Task
+        </button>
+
+        <button type="button" id="cancelBtn" hidden>
+            Cancel
+        </button>
+    </form>
+</section>
+
+<section class="card">
+    <h2>My Tasks</h2>
+
+    <input type="search" id="searchInput"
+    placeholder="Search tasks...">
+
+    <div id="taskList">
+        Loading tasks...
+    </div>
+
+    <p id="message"></p>
+</section>
+
+</div>
+
+<script>
+const API = "https://jsonplaceholder.typicode.com/todos";
+
+let tasks = [];
+let editingId = null;
+
+const taskForm = document.getElementById("taskForm");
+const taskInput = document.getElementById("taskInput");
+const taskList = document.getElementById("taskList");
+const message = document.getElementById("message");
+
+async function apiRequest(url, method = "GET", data = null) {
+    const options = { method };
+
+    if (data) {
+        options.headers = {
+            "Content-Type": "application/json"
+        };
+        options.body = JSON.stringify(data);
+    }
+
+    const response = await fetch(url, options);
+
+    if (!response.ok) {
+        throw new Error("API request failed");
+    }
+
+    return response.json();
+}
+
+// READ TASKS
+async function loadTasks() {
+    try {
+        message.textContent = "Loading tasks...";
+
+        tasks = await apiRequest(API + "?_limit=8");
+
+        displayTasks();
+        message.textContent = "Tasks loaded successfully!";
+    } catch (error) {
+        taskList.textContent = "Unable to connect to the API.";
+        message.textContent = error.message;
+    }
+}
+
+// DISPLAY TASKS
+function displayTasks() {
+    taskList.replaceChildren();
+
+    const keyword = document.getElementById(
+        "searchInput"
+    ).value.toLowerCase();
+
+    const filtered = tasks.filter(task =>
+        task.title.toLowerCase().includes(keyword)
+    );
+
+    if (filtered.length === 0) {
+        taskList.textContent = "No tasks found.";
+        return;
+    }
+
+    filtered.forEach(task => {
+        const item = document.createElement("div");
+        item.className = task.completed ? "task done" : "task";
+
+        const title = document.createElement("span");
+        title.textContent = task.title;
+
+        const actions = document.createElement("div");
+        actions.className = "actions";
+
+        const edit = document.createElement("button");
+        edit.className = "edit";
+        edit.textContent = "Edit";
+        edit.onclick = () => editTask(task.id);
+
+        const complete = document.createElement("button");
+        complete.className = "complete";
+        complete.textContent = task.completed ? "Undo" : "Done";
+        complete.onclick = () => toggleTask(task.id);
+
+        const remove = document.createElement("button");
+        remove.className = "delete";
+        remove.textContent = "Delete";
+        remove.onclick = () => deleteTask(task.id);
+
+        actions.append(edit, complete, remove);
+        item.append(title, actions);
+        taskList.appendChild(item);
+    });
+}
+
+// CREATE TASK
+taskForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
+
+    const title = taskInput.value.trim();
+    if (!title) return;
+
+    try {
+        if (editingId !== null) {
+            await apiRequest(API + "/" + editingId, "PUT", {
+                title: title,
+                completed: false,
+                userId: 1
+            });
+
+            tasks = tasks.map(task =>
+                task.id === editingId
+                ? {...task, title: title}
+                : task
+            );
+
+            message.textContent = "Task updated successfully!";
+        } else {
+            const newTask = await apiRequest(API, "POST", {
+                title: title,
+                completed: false,
+                userId: 1
+            });
+
+            tasks.unshift({
+                ...newTask,
+                id: Date.now(),
+                title: title,
+                completed: false
+            });
+
+            message.textContent = "Task added successfully!";
+        }
+
+        resetForm();
+        displayTasks();
+
+    } catch (error) {
+        message.textContent = error.message;
+    }
+});
+
+// UPDATE TASK
+function editTask(id) {
+    const task = tasks.find(t => t.id === id);
+
+    if (!task) return;
+
+    editingId = id;
+    taskInput.value = task.title;
+
+    document.getElementById("formTitle").textContent =
+        "Update Task";
+
+    document.getElementById("submitBtn").textContent =
+        "Update Task";
+
+    document.getElementById("cancelBtn").hidden = false;
+    window.scrollTo({top: 0, behavior: "smooth"});
+}
+
+// COMPLETE / UNDO TASK
+async function toggleTask(id) {
+    const task = tasks.find(t => t.id === id);
+
+    if (!task) return;
+
+    try {
+        const updated = {
+            ...task,
+            completed: !task.completed
+        };
+
+        await apiRequest(API + "/" + id, "PATCH", {
+            completed: updated.completed
+        });
+
+        tasks = tasks.map(t =>
+            t.id === id ? updated : t
+        );
+
+        message.textContent = "Task status updated!";
+        displayTasks();
+
+    } catch (error) {
+        message.textContent = error.message;
+    }
+}
+
+// DELETE TASK
+async function deleteTask(id) {
+    if (!confirm("Delete this task?")) return;
+
+    try {
+        await apiRequest(API + "/" + id, "DELETE");
+
+        tasks = tasks.filter(task => task.id !== id);
+
+        message.textContent = "Task deleted successfully!";
+        displayTasks();
+
+    } catch (error) {
+        message.textContent = error.message;
+    }
+}
+
+// RESET FORM
+function resetForm() {
+    taskForm.reset();
+    editingId = null;
+
+    document.getElementById("formTitle").textContent =
+        "Add New Task";
+
+    document.getElementById("submitBtn").textContent =
+        "Add Task";
+
+    document.getElementById("cancelBtn").hidden = true;
+}
+
+document.getElementById("cancelBtn").onclick = resetForm;
+
+document.getElementById("searchInput")
+.addEventListener("input", displayTasks);
+
+loadTasks();
+</script>
+
+</body>
+</html>
